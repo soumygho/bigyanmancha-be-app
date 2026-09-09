@@ -2,10 +2,7 @@ package com.vigyanmancha.backend.service;
 
 import com.vigyanmancha.backend.domain.postgres.*;
 import com.vigyanmancha.backend.dto.reporting.StatisticsReportDto;
-import com.vigyanmancha.backend.dto.request.SchoolDetailsRequestDTO;
-import com.vigyanmancha.backend.dto.request.StudentClassRequestDTO;
-import com.vigyanmancha.backend.dto.request.StudentRequestDTO;
-import com.vigyanmancha.backend.dto.request.VigyanKendraDetailsRequestDTO;
+import com.vigyanmancha.backend.dto.request.*;
 import com.vigyanmancha.backend.dto.response.DRSheetResponse;
 import com.vigyanmancha.backend.dto.response.EnrollmentCountResponse;
 import com.vigyanmancha.backend.dto.response.StudentDetails;
@@ -15,20 +12,12 @@ import com.vigyanmancha.backend.utility.auth.RoleUtility;
 import com.vigyanmancha.backend.utility.mapper.StudentDetailsMapper;
 import jakarta.annotation.Nullable;
 import jakarta.annotation.PostConstruct;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Null;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.compress.utils.Lists;
 import org.springframework.stereotype.Service;
-
-import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -81,17 +70,33 @@ public class StudentService {
     public List<StudentResponseDto> getAll() {
         if (RoleUtility.isVigyanKendraUser()) {
             var vigyankendra = vigyanKendraDetailsService.getVigyanKendraFromAuth();
-            return vigyanKendraDetailsService.getStudentsByVigyanKendraById(vigyankendra.getId());
+            return vigyanKendraDetailsService.getStudentsByVigyanKendraById(vigyankendra.getId())
+                    .stream()
+                    //sort by weighted class first and then by name
+                    .sorted(Comparator.comparing((StudentResponseDto s) -> weightedClass.get(s.getClassName()))
+                            .thenComparing(StudentResponseDto::getSchoolName)
+                            .thenComparing(StudentResponseDto::getName))
+                    .collect(Collectors.toList());
         }
-        /*return studentRepository.findAll()
-                .stream()
-                .map(StudentDetailsMapper.studentDetailsMapper::mapFromEntity)
-                .collect(Collectors.toList());*/
         return Collections.emptyList();
     }
 
     public List<StudentResponseDto> getAllByVigyanKendraId(Long id) {
-        return vigyanKendraDetailsService.getStudentsByVigyanKendraById(id);
+        return vigyanKendraDetailsService.getStudentsByVigyanKendraById(id)
+                .stream()
+                //sort by weighted class first and then by name
+                .sorted(Comparator.comparing((StudentResponseDto s) -> weightedClass.get(s.getClassName()))
+                        .thenComparing(StudentResponseDto::getSchoolName)
+                        .thenComparing(StudentResponseDto::getName))
+                .collect(Collectors.toList());
+    }
+
+    public List<StudentResponseDto> getAllByVigyanKendraIdAndEnrollmentSession(Long vigyanKendraId,
+                                                                               EnrollmentSession enrollmentSession) {
+        return studentRepository.findByVigyanKendraAndEnrollmentSession(vigyanKendraId, enrollmentSession)
+                .stream()
+                .map(StudentDetailsMapper.studentDetailsMapper::mapFromEntity)
+                .collect(Collectors.toList());
     }
 
     public List<StudentResponseDto> getAllByVigyanKendraIdAndEnrollmentSession(Long vigyanKendraId,
@@ -107,26 +112,26 @@ public class StudentService {
         return getStudentsByVigyanKendraAndEnrollmentYearOrExamCenterOrClass(vigyanKendraId, enrollmentSession, examinationCentreDetails, studentClass);
     }
 
-        private List<StudentResponseDto> getStudentsByVigyanKendraAndEnrollmentYearOrExamCenterOrClass(Long vigyanKendraId,
-                                                                                                  EnrollmentSession enrollmentSession,
-                                                                                                  ExaminationCentreDetails examinationCentreDetails,
-                                                                                                  StudentClass studentClass) {
-        List<Student> studentsList ;
-        if(Objects.nonNull(examinationCentreDetails) && Objects.nonNull(studentClass)) {
-            studentsList =  studentRepository.findByVigyanKendraAndEnrollmentSessionAndExamCenterAndClass(
+    private List<StudentResponseDto> getStudentsByVigyanKendraAndEnrollmentYearOrExamCenterOrClass(Long vigyanKendraId,
+                                                                                                   EnrollmentSession enrollmentSession,
+                                                                                                   ExaminationCentreDetails examinationCentreDetails,
+                                                                                                   StudentClass studentClass) {
+        List<Student> studentsList;
+        if (Objects.nonNull(examinationCentreDetails) && Objects.nonNull(studentClass)) {
+            studentsList = studentRepository.findByVigyanKendraAndEnrollmentSessionAndExamCenterAndClass(
                     vigyanKendraId, enrollmentSession, examinationCentreDetails, studentClass);
 
-        } else if(Objects.nonNull(examinationCentreDetails)) {
-            studentsList =  studentRepository.findByVigyanKendraAndEnrollmentSessionAndExamCenter(
+        } else if (Objects.nonNull(examinationCentreDetails)) {
+            studentsList = studentRepository.findByVigyanKendraAndEnrollmentSessionAndExamCenter(
                     vigyanKendraId, enrollmentSession, examinationCentreDetails);
-        } else if(Objects.nonNull(studentClass)) {
-            studentsList =  studentRepository.findByVigyanKendraAndEnrollmentSessionAndClass(
+        } else if (Objects.nonNull(studentClass)) {
+            studentsList = studentRepository.findByVigyanKendraAndEnrollmentSessionAndClass(
                     vigyanKendraId, enrollmentSession, studentClass);
         } else {
-            studentsList =  studentRepository.findByVigyanKendraAndEnrollmentSession(
+            studentsList = studentRepository.findByVigyanKendraAndEnrollmentSession(
                     vigyanKendraId, enrollmentSession);
         }
-        if(Objects.isNull(studentsList)) {
+        if (Objects.isNull(studentsList)) {
             return Collections.emptyList();
         }
         return studentsList.stream()
@@ -158,11 +163,23 @@ public class StudentService {
                     List<String> key = entry.getKey();
                     List<StudentDetails> studentDetails = entry.getValue()
                             .stream()
-                            .map(st -> StudentDetails.builder()
-                                    .no(st.getNumber())
+                            .map(st -> {
+                                Integer no = 0;
+                                try {
+                                    no = Integer.parseInt(st.getNumber());
+                                } catch (NumberFormatException e) {
+                                    no = 0; // or handle the error as needed
+                                }
+
+                                var sd = StudentDetails.builder()
+                                    .no(no)
                                     .name(st.getName())
                                     .roll(st.getRoll())
-                                    .build()).collect(Collectors.toUnmodifiableList());
+                                    .build();
+                                return sd;
+                            })
+                            .sorted(Comparator.comparing(StudentDetails::getNo))
+                            .collect(Collectors.toUnmodifiableList());
                     DRSheetResponse resp = DRSheetResponse.builder()
                             .students(studentDetails)
                             .className(key.get(2))
@@ -279,7 +296,7 @@ public class StudentService {
         });
     }
 
-    public Map<String, List<StatisticsReportDto>> countByExamCenter() {
+    public Map<String, List<StatisticsReportDto>> countByExamCenter(EnrollmentSession enrollmentSession) {
         Map<String, List<StatisticsReportDto>> count = new HashMap<>();
         List<VigyanKendraDetails> vigyanKendraDetailsList = vigyanKendraRepository.findAll();
         List<StudentClass> studentClassList = studentClassRepository.findAll();
@@ -291,7 +308,7 @@ public class StudentService {
                     reportDto.setVigyanKendraCode(vigyanKendraDetails.getCode());
                     reportDto.setClassName(studentClass.getName());
                     reportDto.setExamCenterName(examinationCentreDetails.getName());
-                    reportDto.setCount(studentRepository.getCountByStudentClassAndExamCenter(studentClass, examinationCentreDetails));
+                    reportDto.setCount(studentRepository.getCountByStudentClassAndExamCenterAndSession(studentClass, examinationCentreDetails, enrollmentSession));
                     reportDtoList.add(reportDto);
                 });
                 return reportDtoList;
@@ -301,20 +318,8 @@ public class StudentService {
         return count;
     }
 
-    public void assignRollNumber(Long classId) {
+    public void assignRollNumber(Long vigyanKendraId) {
 
-    }
-
-    private void assignRollNumberAsynchronously(Long classId) {
-        EnrollmentSession enrollmentSession = enrollmentSessionService.validateAndGetEnrollmentSessionForCreate();
-        StudentClass studentClass = studentClassRepository.findById(classId).orElseThrow(() -> new RuntimeException("Class details not found"));
-        List<Student> studentList = studentRepository.findByClassAndEnrollmentSession(studentClass, enrollmentSession);
-        AtomicInteger number = new AtomicInteger();
-        studentList = studentList.stream().sorted(Comparator.comparing((Student student) -> student.getVigyanKendraDetails().getCode()).thenComparing(Student::getName)).map(student -> {
-            student.setNumber(String.format("%04d", number.incrementAndGet()));
-            return student;
-        }).collect(Collectors.toUnmodifiableList());
-        studentRepository.saveAll(studentList);
     }
 
     public List<StudentResponseDto> promoteStudents(Set<Long> studentIds) {

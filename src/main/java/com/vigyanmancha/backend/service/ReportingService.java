@@ -1,5 +1,6 @@
 package com.vigyanmancha.backend.service;
 
+import com.vigyanmancha.backend.domain.postgres.EnrollmentSession;
 import com.vigyanmancha.backend.domain.postgres.ReportDetails;
 import com.vigyanmancha.backend.dto.reporting.StatisticsReportDto;
 import com.vigyanmancha.backend.dto.request.VigyanKendraDetailsRequestDTO;
@@ -9,6 +10,7 @@ import com.vigyanmancha.backend.enums.ReportType;
 import com.vigyanmancha.backend.repository.postgres.ReportDetailsRepository;
 import com.vigyanmancha.backend.utility.DateUtility;
 import com.vigyanmancha.backend.utility.auth.RoleUtility;
+import jakarta.annotation.Nullable;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -103,7 +105,8 @@ public class ReportingService {
         reportDetails.setReportKey(UUID.randomUUID().toString());
         reportDetails.setReportDate(DateUtility.getCurrentTime());
         reportDetails.setStatus(STATUS_PENDING);
-        reportDetails.setEnrollmentYear(enrollmentSessionService.getEnrollmentSession(enrollmentId).getYear());
+        var enrollmentSession = enrollmentSessionService.getEnrollmentSession(enrollmentId);
+        reportDetails.setEnrollmentYear(enrollmentSession.getYear());
         ReportDetails savedReportDetails;
         if(ReportType.ENROLLMENT == reportType) {
             var vigyanKendra =
@@ -113,24 +116,25 @@ public class ReportingService {
             reportDetails.setReportName("Enrollment Report");
             savedReportDetails = reportDetailsRepository.save(reportDetails);
             reportExecutor.submit(() -> {
-                processEnrollmentReportRequest(savedReportDetails, vigyanKendra);
+                processEnrollmentReportRequest(savedReportDetails, vigyanKendra, enrollmentSession);
             });
             return mapFrom(savedReportDetails);
         } else {
             reportDetails.setReportName("Statistics Report");
             savedReportDetails = reportDetailsRepository.save(reportDetails);
             reportExecutor.submit(() -> {
-                processStaticsReportRequest(reportDetails);
+                processStaticsReportRequest(reportDetails, enrollmentSession);
             });
             return mapFrom(savedReportDetails);
         }
     }
 
-    private void processStaticsReportRequest(ReportDetails reportDetails) {
+    private void processStaticsReportRequest(ReportDetails reportDetails,
+                                             EnrollmentSession enrollmentSession) {
         try {
             reportDetails.setStatus(STATUS_RUNNING);
             reportDetailsRepository.save(reportDetails);
-            Map<String, List<StatisticsReportDto>> counts = studentService.countByExamCenter();
+            Map<String, List<StatisticsReportDto>> counts = studentService.countByExamCenter(enrollmentSession);
             var bytes = prepareExcelForStaticsReport(counts);
             excelStorageService.uploadExcel(reportDetails.getReportKey(), bytes);
             reportDetails.setStatus(STATUS_COMPLETED);
@@ -144,11 +148,13 @@ public class ReportingService {
 
 
     private void processEnrollmentReportRequest(ReportDetails reportDetails,
-                                                VigyanKendraDetailsRequestDTO vigyanKendra) {
+                                                VigyanKendraDetailsRequestDTO vigyanKendra,
+                                                EnrollmentSession enrollmentSession) {
         reportDetails.setStatus(STATUS_RUNNING);
         reportDetailsRepository.save(reportDetails);
+        //need to filter students by enrollment session id, but currently not filtering as enrollment session is not linked with student
         List<StudentResponseDto> studentResponseDtoList
-                = studentService.getAllByVigyanKendraId(vigyanKendra.getId());
+                = studentService.getAllByVigyanKendraIdAndEnrollmentSession(vigyanKendra.getId(), enrollmentSession);
         try {
             var bytes = prepareExcel(studentResponseDtoList, vigyanKendra);
             excelStorageService.uploadExcel(reportDetails.getReportKey(), bytes);

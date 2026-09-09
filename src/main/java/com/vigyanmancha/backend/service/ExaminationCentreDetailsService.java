@@ -6,13 +6,11 @@ import com.vigyanmancha.backend.domain.postgres.SchoolDetails;
 import com.vigyanmancha.backend.domain.postgres.VigyanKendraDetails;
 import com.vigyanmancha.backend.dto.request.ExaminationCentreDetailsRequestDTO;
 import com.vigyanmancha.backend.dto.request.SchoolAssignDeAssignRequest;
-import com.vigyanmancha.backend.dto.request.VigyanKendraDetailsRequestDTO;
 import com.vigyanmancha.backend.repository.postgres.ExaminationCentreDetailsRepository;
 import com.vigyanmancha.backend.repository.postgres.SchoolDetailsRepository;
 import com.vigyanmancha.backend.repository.postgres.VigyanKendraRepository;
 import com.vigyanmancha.backend.utility.auth.RoleUtility;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -71,6 +69,14 @@ public class ExaminationCentreDetailsService {
                 .orElseThrow(() -> new RuntimeException("Vigyankendra not found")))
                 .stream()
                 .map(ExaminationCentreDetailsService::toDto)
+                .collect(Collectors.toList());
+    }
+
+    public List<ExaminationCentreDetails> getExaminationCentresByVigyanKendra(Long vigyanKendraId) {
+        var vigyanKendraDetails = vigyanKendraRepository.findById(vigyanKendraId);
+        return repository.getByVigyanKendra(vigyanKendraDetails
+                        .orElseThrow(() -> new RuntimeException("Vigyankendra not found")))
+                .stream()
                 .collect(Collectors.toList());
     }
 

@@ -5,7 +5,9 @@ import com.vigyanmancha.backend.annotation.AdminUser;
 import com.vigyanmancha.backend.dto.request.DRSheetRequest;
 import com.vigyanmancha.backend.dto.request.StudentRequestDTO;
 import com.vigyanmancha.backend.dto.response.DRSheetResponse;
+import com.vigyanmancha.backend.dto.response.RollNumberAssignmentStatus;
 import com.vigyanmancha.backend.dto.response.StudentResponseDto;
+import com.vigyanmancha.backend.service.RollNumberAssignmentService;
 import com.vigyanmancha.backend.service.StudentService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +27,7 @@ public class StudentController {
 
 
     private final StudentService studentService;
+    private final RollNumberAssignmentService rollNumberAssignmentService;
 
     @GetMapping(produces = "application/json")
     @AdminOrVigyankendraUser
@@ -62,16 +65,17 @@ public class StudentController {
         studentService.delete(id);
     }
 
+    @GetMapping(path = "/assign-roll-number/{vigyanKendraId}", produces = "application/json")
+    @AdminUser
+    public RollNumberAssignmentStatus assignRollNumber(@PathVariable("vigyanKendraId") Long vigyanKendraId) {
+        return rollNumberAssignmentService.assignRollNumbers(vigyanKendraId);
+    }
 
-    /*@GetMapping(path = "/generate")
-    public String generateDummyData() {
-        studentService.generateDummyData();
-        return "Started generating the data";
-    }*/
-
-    @GetMapping(path = "/assign-roll-number/{classId}", produces = "application/json", consumes = "application/json")
-    public String assignRollNumber(@PathVariable("classId") Long classId) {
-        return "This is not implemented yet.";
+    //endpoint to get the roll number assignment status for a vigyan kendra
+    @GetMapping(path = "/roll-number-assignment-status/{vigyanKendraId}", produces = "application/json")
+    @AdminUser
+    public RollNumberAssignmentStatus getRollNumberAssignmentStatus(@PathVariable("vigyanKendraId") Long vigyanKendraId) {
+        return rollNumberAssignmentService.getRollNumberAssignmentStatus(vigyanKendraId);
     }
 
     @PostMapping(path = "/promote-students", produces = "application/json", consumes = "application/json")
@@ -85,11 +89,5 @@ public class StudentController {
     public List<DRSheetResponse> getDRSheetData(@RequestBody DRSheetRequest request) {
         return studentService.getDRSheetData(request.vigyanKendraId(), request.classId(), request.examCenterId());
     }
-
-    public void getStatisticsData() {
-
-    }
-
-
 }
 

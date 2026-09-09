@@ -10,5 +10,5 @@ import lombok.Setter;
 public class StudentDetails {
     private String name;
     private String roll;
-    private String no;
+    private Integer no;
 }

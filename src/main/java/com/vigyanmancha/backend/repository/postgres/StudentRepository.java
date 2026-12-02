@@ -47,4 +47,10 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     long getCountByStudentClassAndExamCenterAndSession(@Param("class") StudentClass studentClass,
                                              @Param("examcenter")ExaminationCentreDetails examinationCentreDetails,
                                              @Param("enrollmentSession")EnrollmentSession enrollmentSession);
+
+    @Query("SELECT s.id FROM Student s where s.vigyanKendraDetails.id = :vigyanKendraId AND s.enrollmentSession.id = :enrollmentSessionId AND s.schoolDetails.examinationCentre.id = :examCenterId AND s.studentClass.id = :classId order by s.schoolDetails.name ASC, s.name ASC")
+    List<Long> findIdsByVigyanKendraIdAndEnrollmentSessionIDAndExamCenterIDAndClassId(@Param("vigyanKendraId") Long vigyanKendraId,
+                                                                                      @Param("enrollmentSessionId") Long enrollmentSessionId,
+                                                                                      @Param("examCenterId") Long examCenterId,
+                                                                                      @Param("classId") Long classId);
 }

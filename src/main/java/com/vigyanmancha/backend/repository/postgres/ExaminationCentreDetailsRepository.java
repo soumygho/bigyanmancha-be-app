@@ -11,5 +11,8 @@ import java.util.List;
 public interface ExaminationCentreDetailsRepository extends JpaRepository<ExaminationCentreDetails, Long> {
     @Query("SELECT e FROM ExaminationCentreDetails e WHERE e.vigyanKendraDetails = :vigyankendradetails")
     List<ExaminationCentreDetails> getByVigyanKendra(@Param("vigyankendradetails") VigyanKendraDetails vigyanKendraDetails);
+
+    @Query("SELECT e.id FROM ExaminationCentreDetails e WHERE e.vigyanKendraDetails.id = :vigyanKendraId order by e.name")
+    List<Long> findIdsByVigyanKendraId(@Param("vigyanKendraId") Long vigyanKendraId);
 }
 
